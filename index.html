@@ -79,7 +79,12 @@ main{position:relative;z-index:1;flex:1;display:flex;justify-content:center;padd
 h1.t{margin:0;font-size:32px}
 @media (max-width:560px){.card{padding:22px}}
 @media (prefers-reduced-motion:reduce){.bar div{transition:none}}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tools .g{display:flex;gap:10px;flex-wrap:wrap}
+.btn.danger{border-color:#E8B4C4;color:var(--accent)}
+.acts{display:flex;gap:10px;justify-content:flex-end}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -98,7 +103,7 @@ h1.t{margin:0;font-size:32px}
 <script>
 // ===== إعدادات | Settings =====
 const PASS_MARK = 80;          // درجة النجاح %
-const SUPERVISOR_PIN = "Aug@2026"; // الرقم السري للمشرف
+const SUPERVISOR_PIN = "1234"; // الرقم السري للمشرف
 const STORE_KEY = "theoryTestAttempts";
 // ==============================
 
@@ -222,10 +227,13 @@ function render() {
       rows += '<div class="tr"><span style="font-weight:600">' + esc(a.name) + '</span><span>' + (a.lang === "ar" ? "العربية" : "English") + '</span>' +
         '<span dir="ltr" style="text-align:end">' + fmt(a.date) + '</span><span>' + r.sc + ' / ' + r.tot + '</span><b>' + r.pct + '%</b>' +
         '<span><span class="pill ' + (pass ? "pass" : "fail") + '">' + (pass ? "ناجح" : "راسب") + '</span></span>' +
-        '<button class="link" data-open="' + esc(a.id) + '">التفاصيل</button></div>';
+        '<span class="acts"><button class="link" data-open="' + esc(a.id) + '">التفاصيل</button>' +
+        '<button class="link" data-del="' + esc(a.id) + '" aria-label="مسح نتيجة ' + esc(a.name) + '">مسح</button></span></div>';
     });
     view.innerHTML =
-      '<section style="display:flex;flex-direction:column;gap:22px"><h1 class="t">نتائج الممتحنين</h1><div class="stats">' +
+      '<section style="display:flex;flex-direction:column;gap:22px"><div class="tools"><h1 class="t">نتائج الممتحنين</h1><div class="g">' +
+      '<button class="btn p" data-a="exportXlsx"' + (atts.length ? "" : " disabled") + '>تنزيل Excel</button>' +
+      '<button class="btn danger" data-a="clearAll"' + (atts.length ? "" : " disabled") + '>مسح كل النتائج</button></div></div><div class="stats">' +
       '<div class="stat"><span>عدد الممتحنين</span><b>' + atts.length + '</b></div>' +
       '<div class="stat"><span>متوسط النتيجة</span><b>' + (atts.length ? Math.round(pcts.reduce(function (x, y) { return x + y; }, 0) / pcts.length) + "%" : "–") + '</b></div>' +
       '<div class="stat"><span>نسبة النجاح</span><b>' + (atts.length ? Math.round(pcts.filter(function (p) { return p >= PASS_MARK; }).length / pcts.length * 100) + "%" : "–") + '</b></div>' +
@@ -253,8 +261,49 @@ function render() {
   }
 }
 
+function exportXlsx() {
+  const atts = loadAttempts();
+  if (!atts.length) return;
+  const maxN = Math.max(D.ar.length, D.en.length);
+  const summary = [["الاسم", "اللغة", "التاريخ والوقت", "الدرجة", "من", "النسبة %", "النتيجة"]];
+  const head = ["الاسم", "اللغة", "التاريخ والوقت"];
+  for (let i = 1; i <= maxN; i++) head.push("س" + i);
+  const details = [head];
+  atts.forEach(function (a) {
+    const r = scoreOf(a), L = ["A", "B", "C", "D"];
+    const langName = a.lang === "ar" ? "العربية" : "English";
+    summary.push([a.name, langName, fmt(a.date), r.sc, r.tot, r.pct, r.pct >= PASS_MARK ? "ناجح" : "راسب"]);
+    const row = [a.name, langName, fmt(a.date)];
+    D[a.lang].forEach(function (q, i) {
+      const ch = a.answers[i];
+      row.push(ch == null ? "—" : L[ch] + (ch === q.c ? " ✓" : " ✗ (" + L[q.c] + ")"));
+    });
+    details.push(row);
+  });
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(summary), ws2 = XLSX.utils.aoa_to_sheet(details);
+    ws1["!cols"] = [{ wch: 28 }, { wch: 10 }, { wch: 22 }, { wch: 8 }, { wch: 6 }, { wch: 9 }, { wch: 9 }];
+    ws2["!cols"] = [{ wch: 28 }, { wch: 10 }, { wch: 22 }].concat(new Array(maxN).fill({ wch: 9 }));
+    wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.utils.book_append_sheet(wb, ws1, "النتائج");
+    XLSX.utils.book_append_sheet(wb, ws2, "الإجابات");
+    XLSX.writeFile(wb, "theory-test-results-" + stamp + ".xlsx");
+  } else {
+    const csv = "\uFEFF" + summary.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "theory-test-results-" + stamp + ".csv";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+}
+
 function tryPin() {
-  const v = (document.getElementById("pin") || {}).value || "";
+  const v = ((document.getElementById("pin") || {}).value || "").trim()
+    .replace(/[٠-٩]/g, function (d) { return "٠١٢٣٤٥٦٧٨٩".indexOf(d); })
+    .replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); });
   if (v === SUPERVISOR_PIN) go({ screen: "sup", pinErr: false }); else go({ pinErr: true });
 }
 function start(lang) {
@@ -266,6 +315,15 @@ function start(lang) {
 document.addEventListener("click", function (e) {
   const pick = e.target.closest("[data-pick]");
   if (pick) { const a = S.answers.slice(); a[S.idx] = Number(pick.dataset.pick); go({ answers: a, showMissing: false }); return; }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    const target = loadAttempts().find(function (a) { return a.id === del.dataset.del; });
+    if (target && confirm("مسح نتيجة " + target.name + "؟ مش هينفع ترجّعها.")) {
+      saveAttempts(loadAttempts().filter(function (a) { return a.id !== target.id; }));
+      render();
+    }
+    return;
+  }
   const open = e.target.closest("[data-open]");
   if (open) { go({ screen: "detail", viewing: open.dataset.open }); window.scrollTo(0, 0); return; }
   const b = e.target.closest("[data-a]");
@@ -289,6 +347,10 @@ document.addEventListener("click", function (e) {
     case "doneBack": go({ screen: "home", name: "" }); break;
     case "tryPin": tryPin(); break;
     case "backSup": go({ screen: "sup" }); break;
+    case "exportXlsx": exportXlsx(); break;
+    case "clearAll":
+      if (confirm("مسح كل النتائج؟ نزّل ملف Excel الأول لو محتاجها، لأن المسح مش هينفع يترجع.")) { saveAttempts([]); render(); }
+      break;
   }
 });
 
