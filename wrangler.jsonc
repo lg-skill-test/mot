@@ -1,6 +1,6 @@
 {
   // اسم الـ Worker: لازم يبقى نفس الاسم اللي هتكتبه في Cloudflare
-  "name": "theory-test",
+  "name": "mot",
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
   "assets": {
