@@ -1,0 +1,17 @@
+{
+  // اسم الـ Worker: لازم يبقى نفس الاسم اللي هتكتبه في Cloudflare
+  "name": "theory-test",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "RESULTS",
+      // حط هنا الـ ID بتاع الـ KV namespace من Cloudflare
+      "id": "3b4d2a13ddc9481197ca485c3d7577d3"
+    }
+  ]
+}
